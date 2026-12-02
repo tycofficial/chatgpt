@@ -1,13 +1,13 @@
 /** Original classic Chat REST/SSE shapes over the same real local thread engine. */
-import { FRONTEND_TO_RAW_EFFORT } from './model-catalog-adapter.mjs?v=1e427a8d323976e5';
-import { hostedSearchMessage, mergeWebSearchReferences } from './local-web-search.mjs?v=1e427a8d323976e5';
-import { terminalSiteInferenceReason } from './site-inference-transport.mjs?v=1e427a8d323976e5';
-import { turnHostCheckpoints } from './preferred-host-transport.mjs?v=1e427a8d323976e5';
-import { storedConversationOrigin, storedConversationSurface } from './local-app-server.mjs?v=1e427a8d323976e5';
-import { projectNativePythonActivity } from './native-python-activity.mjs?v=1e427a8d323976e5';
+import { FRONTEND_TO_RAW_EFFORT } from './model-catalog-adapter.mjs?v=068d96626af59274';
+import { hostedSearchMessage, mergeWebSearchReferences } from './local-web-search.mjs?v=068d96626af59274';
+import { terminalSiteInferenceReason } from './site-inference-transport.mjs?v=068d96626af59274';
+import { turnHostCheckpoints } from './preferred-host-transport.mjs?v=068d96626af59274';
+import { storedConversationOrigin, storedConversationSurface } from './local-app-server.mjs?v=068d96626af59274';
+import { projectNativePythonActivity } from './native-python-activity.mjs?v=068d96626af59274';
 
-import { parseClassicInputMessages } from './classic-input-messages.mjs?v=1e427a8d323976e5';
-export { parseClassicInputMessages, CLASSIC_CONTEXT_LIMITS } from './classic-input-messages.mjs?v=1e427a8d323976e5';
+import { parseClassicInputMessages } from './classic-input-messages.mjs?v=068d96626af59274';
+export { parseClassicInputMessages, CLASSIC_CONTEXT_LIMITS } from './classic-input-messages.mjs?v=068d96626af59274';
 
 function isLocalAssistantText(message) {
   return message?.metadata?.adapter_source === 'local-original-client-adapter' &&

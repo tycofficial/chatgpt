@@ -88,20 +88,27 @@ function startupFixture({ stylesheet } = {}) {
   body.appendChild(progress);
   head.appendChild(progressStyle);
   let callback, replaced, timeout, onMutation, composer;
+  const frames = new Map();
+  let frameId = 0, observers = 0, visibilityScans = 0;
+  function paint() {
+    for (const [id, check] of [...frames]) { frames.delete(id); check(); }
+  }
   const window = {};
   vm.runInNewContext(guard, {
     window, URL,
     MutationObserver: class {
-      constructor(listener) { onMutation = listener; }
+      constructor(listener) { observers++; onMutation = listener; }
       observe() {}
       disconnect() { onMutation = undefined; }
     },
     getComputedStyle: node => ({ visibility: node.visibility }),
+    requestAnimationFrame(check) { frames.set(++frameId, check); return frameId; },
+    cancelAnimationFrame: id => frames.delete(id),
     setTimeout(fn, delay) { callback = fn; timeout = delay; return 1; },
     clearTimeout() { callback = null; },
     document: {
       body, head, addEventListener() {},
-      querySelectorAll: () => composer ? [composer] : [],
+      querySelectorAll() { visibilityScans++; return composer ? [composer] : []; },
       getElementById: id => ({
         'site-load-error': notice,
         'site-load-progress': progress,
@@ -114,9 +121,12 @@ function startupFixture({ stylesheet } = {}) {
   return {
     notice, progress, progressStyle, timeout, state: window.__TYC_PAGE_START__,
     triggerTimeout: () => callback?.(), replacement: () => replaced,
-    mutate(nextComposer) {
+    paint, get frameCount() { return frames.size; },
+    get visibilityScans() { return visibilityScans; }, get observers() { return observers; },
+    mutate(nextComposer, waitForPaint = true) {
       composer = nextComposer;
       onMutation?.();
+      if (waitForPaint) paint();
     },
   };
 }
@@ -145,6 +155,7 @@ test('a stalled stylesheet releases the startup wait and exposes retry', async (
   const stylesheet = { media: 'print' };
   const stalled = startupFixture({ stylesheet });
   const pending = stalled.state.waitForStyles();
+  assert.equal(stalled.state.waitForStyles(), pending);
   stalled.triggerTimeout();
   assert.equal(await pending, false);
   assert.equal(stylesheet.disabled, true);
@@ -156,6 +167,7 @@ test('the progress stays visible until the stylesheet and application are ready'
   const stylesheet = { media: 'print' };
   const ready = startupFixture({ stylesheet });
   const pending = ready.state.waitForStyles();
+  assert.equal(ready.state.waitForStyles(), pending);
   ready.state.loadStyles(stylesheet);
   assert.equal(await pending, true);
   assert.equal(stylesheet.media, 'all');
@@ -182,4 +194,23 @@ test('the homepage keeps its progress across a document mount until the composer
   assert.equal(fixture.progress.isConnected, false);
   fixture.mutate(null);
   assert.equal(fixture.progress.isConnected, false);
+});
+
+test('composer startup coalesces mutation batches and cancels pending scans at readiness', () => {
+  const fixture = startupFixture();
+  fixture.state.waitForComposer();
+  fixture.state.waitForComposer();
+  for (let i = 0; i < 120; i++) fixture.mutate(null, false);
+  assert.equal(fixture.observers, 1);
+  assert.equal(fixture.visibilityScans, 1);
+  assert.equal(fixture.frameCount, 1);
+  fixture.paint();
+  assert.equal(fixture.visibilityScans, 2);
+  fixture.mutate(null, false);
+  fixture.state.ready();
+  fixture.state.waitForComposer();
+  assert.equal(fixture.frameCount, 0);
+  assert.equal(fixture.observers, 1);
+  fixture.paint();
+  assert.equal(fixture.visibilityScans, 2);
 });

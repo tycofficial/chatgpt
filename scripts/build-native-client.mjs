@@ -275,7 +275,8 @@ const startupProgressStyle = `<style id="site-load-progress-style">
 }
 </style>`;
 const startupGuard = `<script>(function(){
- var notice,progress,progressStyle,composerObserver,resolveStyles;
+ var notice,progress,progressStyle,composerObserver,stylesPromise,resolveStyles;
+ var composerFrame=null;
  var stylesLoaded=false,stylesFailed=false,finished=false,failed=false;
  function hideProgress(){
   progress=progress||document.getElementById('site-load-progress');
@@ -309,7 +310,8 @@ const startupGuard = `<script>(function(){
   waitForStyles:function(){
    if(!document.getElementById('site-main-style')||stylesLoaded)return Promise.resolve(true);
    if(stylesFailed)return Promise.resolve(false);
-   return new Promise(function(resolve){resolveStyles=resolve});
+   if(!stylesPromise)stylesPromise=new Promise(function(resolve){resolveStyles=resolve});
+   return stylesPromise;
   },
   attach:function(node){
    notice=node;
@@ -321,6 +323,7 @@ const startupGuard = `<script>(function(){
    }
   },
   waitForComposer:function(){
+   if(finished||composerObserver)return;
    var selector='main [contenteditable="true"], main textarea, [contenteditable="true"][role="textbox"]';
    function update(){
     var visible=Array.prototype.some.call(document.querySelectorAll(selector),function(composer){
@@ -334,7 +337,12 @@ const startupGuard = `<script>(function(){
     if(progressStyle&&!progressStyle.isConnected&&document.head)document.head.appendChild(progressStyle);
     if(progress&&!progress.isConnected&&document.body)document.body.appendChild(progress);
    }
-   composerObserver=new MutationObserver(update);
+   composerObserver=new MutationObserver(function(){
+    if(composerFrame===null)composerFrame=requestAnimationFrame(function(){
+     composerFrame=null;
+     update();
+    });
+   });
    composerObserver.observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style','contenteditable']});
    update();
   },
@@ -348,6 +356,7 @@ const startupGuard = `<script>(function(){
   ready:function(){
    finished=true;
    if(composerObserver)composerObserver.disconnect();
+   if(composerFrame!==null){cancelAnimationFrame(composerFrame);composerFrame=null;}
    clearTimeout(timer);
    hideProgress();
    notice=notice||document.getElementById('site-load-error');
