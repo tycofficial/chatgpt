@@ -10,11 +10,13 @@ import {createNativePublicationReferences} from '../src/native-client/native-pub
 import {normalizePublicationReceipt} from '../src/native-client/local-library-publisher.mjs';
 import {projectChatHistoryThread} from '../src/native-client/chat-history-sync.mjs';
 import {parseOriginalMarkdown,originalMarkdownFixture} from './support/original-markdown.mjs';
-const base='https://neutral-owned.test/chatgpt/',parent='D:/Codex-Agent-Validation/test-temp';
+import { publicationTestParent } from './support/publication-test-directory.mjs';
+const base='https://neutral-owned.test/chatgpt/';
 globalThis.__CHATGPT_REPLICA_ENV__={basePath:'/chatgpt/'};globalThis.location={origin:new URL(base).origin};
 const encoder=new TextEncoder(),decoder=new TextDecoder(),sha=b=>createHash('sha256').update(b).digest('hex'),identityA={accountId:'reference-owner-a',userId:'reference-user-a',accountUserId:null},identityB={accountId:'reference-owner-b',userId:'reference-user-b',accountUserId:'reference-account-user-b'};
 async function environment(t,options={}){
- await fs.mkdir(parent,{recursive:true});const root=await fs.mkdtemp(path.join(parent,'native-workspace-reference-'));let identity=options.identity===undefined?identityA:options.identity,sequence=0,prefixSuffix='',nextOutput=null;const threads=new Map(),metrics={writes:[],reads:[],lists:[],removes:[],pythonRuns:0},diagnostics=[];
+ const parent = await publicationTestParent();
+ const root=await fs.mkdtemp(path.join(parent,'native-workspace-reference-'));let identity=options.identity===undefined?identityA:options.identity,sequence=0,prefixSuffix='',nextOutput=null;const threads=new Map(),metrics={writes:[],reads:[],lists:[],removes:[],pythonRuns:0},diagnostics=[];
  const filename=key=>{const p=path.resolve(root,key);if(!p.startsWith(root+path.sep))throw Error('Invalid test path');return p;};
  const storage={async write(key,bytes){metrics.writes.push(key);const p=filename(key);await fs.mkdir(path.dirname(p),{recursive:true});await fs.writeFile(p,bytes);},async read(key){metrics.reads.push(key);return new Uint8Array(await fs.readFile(filename(key)));},async remove(key){metrics.removes.push(key);await fs.unlink(filename(key));},async list(prefix){metrics.lists.push(prefix);const values=[];for(const key of new Set(metrics.writes.filter(key=>key.startsWith(prefix+'/')))){try{const stat=await fs.stat(filename(key));values.push({name:key.slice(prefix.length+1),size:stat.size});}catch(e){if(e.code!=='ENOENT')throw e;}}return values;}};
  // This fixture supplies worker output only. Actual executor write/readback/SHA

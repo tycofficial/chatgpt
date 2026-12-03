@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
+import { publicationTestParent } from './support/publication-test-directory.mjs';
 import { durablePublicationHost } from './support/generated-publication-host.mjs';
 
 // Controlled operation failures exercise real temporary/target files. They are
 // not presented as a reproduction of the separately captured Windows EPERM.
 const fault = (code, syscall = 'rename') => Object.assign(Error('Neutral controlled operation failure'), { code, errno: code === 'EPERM' ? -4048 : -5, syscall });
 async function fixture(t, { renameFailure = () => null, writeFailure = null, platform = 'win32', checkCritical = false } = {}) {
-  const parent = path.resolve(process.env.GENERATED_PUBLICATION_TEST_TMPDIR ?? os.tmpdir()); await fs.mkdir(parent, { recursive: true });
+  const parent = await publicationTestParent();
   const root = await fs.mkdtemp(path.join(parent, 'native-publication-host-'));
   let testing = false, critical = false;
   const events = { writes: [], renames: [], targets: [], temporaries: [], times: [] };

@@ -5,9 +5,11 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {createLocalFilesService} from '../src/native-client/local-files-service.mjs';
-const parent='D:/Codex-Agent-Validation/test-temp',encoder=new TextEncoder(),sha=b=>createHash('sha256').update(b).digest('hex');
+import { publicationTestParent } from './support/publication-test-directory.mjs';
+const encoder=new TextEncoder(),sha=b=>createHash('sha256').update(b).digest('hex');
 async function environment(t){
- fs.mkdirSync(parent,{recursive:true});const root=fs.mkdtempSync(path.join(parent,'publication-provenance-')),workspace=path.join(root,'workspace'),metadata=path.join(root,'metadata');fs.mkdirSync(workspace);fs.mkdirSync(metadata);let account='publication-owner-a',counter=0;const hooks={},metrics={reads:0,writes:0,removes:0,metaReads:0,metaWrites:0},threads=new Set(['actual-source-thread','second-source-thread']);
+ const parent = await publicationTestParent();
+ const root=fs.mkdtempSync(path.join(parent,'publication-provenance-')),workspace=path.join(root,'workspace'),metadata=path.join(root,'metadata');fs.mkdirSync(workspace);fs.mkdirSync(metadata);let account='publication-owner-a',counter=0;const hooks={},metrics={reads:0,writes:0,removes:0,metaReads:0,metaWrites:0},threads=new Set(['actual-source-thread','second-source-thread']);
  const filename=key=>{const value=path.resolve(workspace,key);if(!value.startsWith(workspace+path.sep))throw Error('Invalid test filesystem key');return value;},metaFile=key=>path.join(metadata,encodeURIComponent(key)+'.json');
  const storage={async read(key){metrics.reads++;await hooks.beforeRead?.(key);if(hooks.failRead)throw Error('Neutral actual storage IO failure');let bytes;try{bytes=new Uint8Array(await fsp.readFile(filename(key)));}catch(error){if(error.code==='ENOENT')throw Error('File not found');throw error;}await hooks.afterRead?.(key,bytes);return bytes;},async write(key,bytes){metrics.writes++;await hooks.beforeWrite?.(key,bytes);await fsp.mkdir(path.dirname(filename(key)),{recursive:true});await fsp.writeFile(filename(key),bytes);await hooks.afterWrite?.(key,bytes);},async remove(key){metrics.removes++;try{await fsp.unlink(filename(key));}catch(error){if(error.code==='ENOENT')throw Error('File not found');throw error;}}};
  const metadataStorage={getItem(key){metrics.metaReads++;if(hooks.failMetadata)throw Error('Neutral durable metadata unavailable');let text;try{text=fs.readFileSync(metaFile(key),'utf8');}catch(error){if(error.code==='ENOENT')return null;throw error;}hooks.afterMetadataRead?.(key,text);return text;},setItem(key,value){metrics.metaWrites++;fs.writeFileSync(metaFile(key)+'.tmp',value);fs.renameSync(metaFile(key)+'.tmp',metaFile(key));}};
