@@ -1,41 +1,102 @@
-name: Inventory full-suite baseline on Windows
+name: Verify file reference fixtures against the original baseline
 on:
   push:
     branches: [qa/pr1-startup-8941504]
 permissions:
   contents: read
 jobs:
-  diagnose:
+  verify:
+    name: ${{ matrix.os }} / ${{ matrix.revision }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]
+        os: [ubuntu-latest, windows-latest]
+        revision: [baseline, candidate]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - run: git config --global core.longpaths true
       - uses: actions/checkout@v4
         with:
-          ref: 71533c7dc99ccbdb01f0fe0f491e24e6b1813ccd
+          ref: ${{ matrix.revision == 'baseline' && '71533c7dc99ccbdb01f0fe0f491e24e6b1813ccd' || '63e2c240cc64adf994d6a464cf1358759308e0a6' }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - name: Capture full-suite outcomes and file locations
+      - name: Count all tests and compare failures
         shell: bash
         run: |
           set +e
-          node --test --test-concurrency=2 --test-reporter=tap tests/*.test.mjs > "$RUNNER_TEMP/windows-full.tap" 2>&1
+          node --test --test-reporter=tap --test-concurrency=2 tests/*.test.mjs > "$RUNNER_TEMP/full.tap" 2>&1
+          code=$?
+          set -e
           python - <<'PY'
-          import os, pathlib, re, collections
-          lines = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "windows-full.tap").read_text(errors="replace").splitlines()
-          counts = collections.Counter()
+          import collections, os, pathlib, re
+          folder = pathlib.Path(os.environ["RUNNER_TEMP"])
+          lines = (folder / "full.tap").read_text(errors="replace").splitlines()
+          suite = re.search(r'^# tests (\d+)$', "\n".join(lines), re.M)
+          if not suite or int(suite.group(1)) < 1100:
+              raise SystemExit("Suite did not finish")
+          failures = []
+          files = collections.Counter()
           for i, line in enumerate(lines):
-              if line.startswith("not ok "):
-                  data = "\n".join(lines[i:i+8])
-                  m = re.search(r"location: '[^'\n]*?([^/\\]+\.test\.mjs):", data)
-                  counts[m.group(1) if m else line] += 1
-          print(counts)
-          print("\n".join(s for s in lines if s.startswith(("# fail ", "# pass ", "# tests "))))
+              if not line.startswith("not ok "):
+                  continue
+              location = next((s for s in lines[i+1:i+8] if s.startswith("  location: ")), "")
+              file = re.split(r'[/\\]', location)[-1].split(':')[0]
+              name = re.sub(r'^not ok \d+ - ', '', line)
+              failures.append(file + " | " + name)
+              files[file] += 1
+          (folder / "failures.txt").write_text("\n".join(sorted(failures)) + ("\n" if failures else ""))
+          print("Failures by file:", dict(sorted(files.items())))
+          print("\n".join(s for s in lines if s.startswith(("# tests ", "# pass ", "# fail ", "# skipped ", "# cancelled "))))
           PY
-          git grep -l -E 'path.relative\(parent|D:/Codex-Agent-Validation/test-temp' -- tests | sort
+          echo "Node exit: $code"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}-${{ matrix.revision }}
+          path: ${{ runner.temp }}/failures.txt
+          if-no-files-found: error
+          retention-days: 2
+      - name: Verify file reference chain in default and custom temp locations
+        if: matrix.revision == 'candidate'
+        shell: bash
+        run: |
+          for temp in default custom; do
+            if [ "$temp" = custom ]; then export GENERATED_PUBLICATION_TEST_TMPDIR="$RUNNER_TEMP/new parent with spaces"; fi
+            node --test --test-concurrency=2 --test-reporter=tap tests/native-file-reference-composition.test.mjs tests/native-publication-provenance.test.mjs tests/native-workspace-references.test.mjs tests/native-workspace-reference-links.test.mjs tests/native-publication-host.test.mjs > "$RUNNER_TEMP/focused.tap" || { tail -60 "$RUNNER_TEMP/focused.tap"; exit 1; }
+            echo "$temp parent"
+            tail -9 "$RUNNER_TEMP/focused.tap"
+          done
+      - name: Validate shipped resources and reproduce the active release
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          npm run native:check
+          npm run release:prepare
+          npm run native:check
+          git diff --exit-code -- index.html native-client-shell.html native-client-worker.js native-client/active.json
+  compare:
+    needs: verify
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - name: Show resolved and new failures separately for each platform
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for os in ["ubuntu-latest", "windows-latest"]:
+              def names(revision):
+                  return set((Path("results") / f"{os}-{revision}" / "failures.txt").read_text().splitlines())
+              before, after = names("baseline"), names("candidate")
+              print(os, "recovered", len(before-after), "remaining", len(after), "new", len(after-before))
+              for name in sorted(before-after):
+                  print("RECOVERED", name)
+              if after-before:
+                  for name in sorted(after-before):
+                      print("NEW", name)
+                  raise SystemExit(1)
+          PY
