@@ -1,11 +1,11 @@
 /** Original app-server protocol over real, resumable local execution. */
-import { hasUncertainPlainResponse, plainInterruptionMessage, runAgentTurn } from './agent-turn-runner.mjs?v=1e427a8d323976e5';
-import { readWebSearchIntent, interruptHostedSearch } from './local-web-search.mjs?v=1e427a8d323976e5';
-import { terminalSiteInferenceReason } from './site-inference-transport.mjs?v=1e427a8d323976e5';
-import { readClassicBranchRequest, getClassicExecutionThread } from './classic-response-branches.mjs?v=1e427a8d323976e5';
-import { parseClassicInputMessages } from './classic-input-messages.mjs?v=1e427a8d323976e5';
-import { compactPreparedUserContent, isProviderContent, needsPreparedInputStorage } from './prepared-input-store.mjs?v=1e427a8d323976e5';
-import { allowedReasoningEfforts, isPublicReasoningPart } from '../runtime.js?v=1e427a8d323976e5';
+import { hasUncertainPlainResponse, plainInterruptionMessage, runAgentTurn } from './agent-turn-runner.mjs?v=068d96626af59274';
+import { readWebSearchIntent, interruptHostedSearch } from './local-web-search.mjs?v=068d96626af59274';
+import { terminalSiteInferenceReason } from './site-inference-transport.mjs?v=068d96626af59274';
+import { readClassicBranchRequest, getClassicExecutionThread } from './classic-response-branches.mjs?v=068d96626af59274';
+import { parseClassicInputMessages } from './classic-input-messages.mjs?v=068d96626af59274';
+import { compactPreparedUserContent, isProviderContent, needsPreparedInputStorage } from './prepared-input-store.mjs?v=068d96626af59274';
+import { allowedReasoningEfforts, isPublicReasoningPart } from '../runtime.js?v=068d96626af59274';
 export class RpcError extends Error {
   constructor(code, message, data) { super(message); this.name = 'RpcError'; this.code = code; if (data !== undefined) this.data = data; }
 }
