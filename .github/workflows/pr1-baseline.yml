@@ -18,7 +18,7 @@ jobs:
       - run: git config --global core.longpaths true
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.revision == 'baseline' && '71533c7dc99ccbdb01f0fe0f491e24e6b1813ccd' || '63e2c240cc64adf994d6a464cf1358759308e0a6' }}
+          ref: ${{ matrix.revision == 'baseline' && '71533c7dc99ccbdb01f0fe0f491e24e6b1813ccd' || '213cf53c99226783504e1f4a8da82b9a6413a792' }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -65,7 +65,7 @@ jobs:
         run: |
           for temp in default custom; do
             if [ "$temp" = custom ]; then export GENERATED_PUBLICATION_TEST_TMPDIR="$RUNNER_TEMP/new parent with spaces"; fi
-            node --test --test-concurrency=2 --test-reporter=tap tests/native-file-reference-composition.test.mjs tests/native-publication-provenance.test.mjs tests/native-workspace-references.test.mjs tests/native-workspace-reference-links.test.mjs tests/native-publication-host.test.mjs > "$RUNNER_TEMP/focused.tap" || { tail -60 "$RUNNER_TEMP/focused.tap"; exit 1; }
+            node --test --test-concurrency=2 --test-reporter=tap tests/native-file-reference-composition.test.mjs tests/native-publication-provenance.test.mjs tests/native-workspace-references.test.mjs tests/native-workspace-reference-links.test.mjs tests/native-publication-host.test.mjs tests/native-python-workspace-mime.test.mjs > "$RUNNER_TEMP/focused.tap" || { tail -60 "$RUNNER_TEMP/focused.tap"; exit 1; }
             echo "$temp parent"
             tail -9 "$RUNNER_TEMP/focused.tap"
           done
