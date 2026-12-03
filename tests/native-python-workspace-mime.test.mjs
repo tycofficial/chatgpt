@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
+import { publicationTestParent } from './support/publication-test-directory.mjs';
 import { createHash } from 'node:crypto';
 import { createBrowserToolExecutor, workspacePath } from '../src/native-client/browser-tool-executor.mjs';
 import { createWorkspaceDownloadSource } from '../src/native-client/local-workspace-download-source.mjs';
@@ -20,7 +20,7 @@ const table = [
   ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', fixture('xlsx')], ['pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', fixture('pptx')], ['zip', 'application/zip', fixture('docx')],
 ];
 async function environment(t, outputFiles = []) {
-  const parent = path.resolve(process.env.GENERATED_PUBLICATION_TEST_TMPDIR ?? os.tmpdir()); await fs.mkdir(parent, { recursive: true });
+  const parent = await publicationTestParent();
   const root = await fs.mkdtemp(path.join(parent, 'native-python-mime-')), index = new Set(); let output = outputFiles;
   const disk = key => path.join(root, sha(key));
   const storage = {
