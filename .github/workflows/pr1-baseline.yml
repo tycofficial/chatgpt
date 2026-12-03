@@ -1,4 +1,4 @@
-name: Diagnose file reference host on both platforms
+name: Inventory full-suite baseline on Windows
 on:
   push:
     branches: [qa/pr1-startup-8941504]
@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - run: git config --global core.longpaths true
@@ -21,19 +21,21 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - name: Capture first failing stack and suite counts in each file reference layer
+      - name: Capture full-suite outcomes and file locations
         shell: bash
         run: |
           set +e
-          for file in $(git grep -l -e 'actual FS publication and durable journal' -e 'actual create_file -> pure metadata' -e 'actual create/publish/readback moves one' -- 'tests/*.test.mjs'); do
-            echo "Test file: $file"
-            node --test --test-reporter=tap "$file" > "$RUNNER_TEMP/diagnostic.tap" 2>&1
-            python - <<'PY'
-          import os, pathlib
-          lines = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "diagnostic.tap").read_text(errors="replace").splitlines()
-          first = next((i for i, s in enumerate(lines) if s.startswith("not ok ")), None)
-          if first is not None:
-              print("\n".join(lines[first:first+28]))
+          node --test --test-concurrency=2 --test-reporter=tap tests/*.test.mjs > "$RUNNER_TEMP/windows-full.tap" 2>&1
+          python - <<'PY'
+          import os, pathlib, re, collections
+          lines = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "windows-full.tap").read_text(errors="replace").splitlines()
+          counts = collections.Counter()
+          for i, line in enumerate(lines):
+              if line.startswith("not ok "):
+                  data = "\n".join(lines[i:i+8])
+                  m = re.search(r"location: '[^'\n]*?([^/\\]+\.test\.mjs):", data)
+                  counts[m.group(1) if m else line] += 1
+          print(counts)
           print("\n".join(s for s in lines if s.startswith(("# fail ", "# pass ", "# tests "))))
           PY
-          done
+          git grep -l -E 'path.relative\(parent|D:/Codex-Agent-Validation/test-temp' -- tests | sort
