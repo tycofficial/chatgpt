@@ -1,4 +1,4 @@
-name: Compare PR 1 startup and main
+name: Compare Windows Dot and file-reference cases
 on:
   push:
     branches: [qa/pr1-startup-8941504]
@@ -6,8 +6,8 @@ permissions:
   contents: read
 jobs:
   suite:
-    name: Suite and published build (${{ matrix.label }})
-    runs-on: ubuntu-latest
+    name: Windows focused tests (${{ matrix.label }})
+    runs-on: windows-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -18,6 +18,8 @@ jobs:
           - label: pr
             revision: 894150499d802029242f3ddb2ab8b4ec1e847e41
     steps:
+      - name: Support long checkout paths
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.revision }}
@@ -26,18 +28,16 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
-      - name: Check committed release assets
-        run: npm run native:check
-      - name: Run repository suite
+      - name: Run Dot, context, file-reference and router cases
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           set +e
-          node --test --test-concurrency=2 --test-reporter=tap tests/*.test.mjs > "$RUNNER_TEMP/results.tap" 2>&1
+          node --test --test-concurrency=2 --test-reporter=tap tests/*dot*.test.mjs tests/native-file-reference-composition.test.mjs tests/native-classic-context.test.mjs tests/native-router-assets.test.mjs > "$RUNNER_TEMP/results.tap" 2>&1
           code=$?
           set -e
           awk '/^not ok / { print } /^# (tests|pass|fail|cancelled|skipped|duration_ms) / {print}' "$RUNNER_TEMP/results.tap"
-          python3 - <<'PY'
+          python - <<'PY'
           import os, pathlib, re
           log = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "results.tap").read_text(errors="replace")
           failures = sorted(re.sub(r"^not ok \d+ - ", "", line) for line in log.splitlines() if line.startswith("not ok "))
@@ -55,12 +55,6 @@ jobs:
           path: ${{ runner.temp }}/failure-names.txt
           if-no-files-found: error
           retention-days: 2
-      - name: Rebuild using the release entry and validate generated output
-        if: ${{ !cancelled() }}
-        run: |
-          npm run release:prepare
-          npm run native:check
-          git diff --exit-code -- index.html native-client-shell.html native-client-worker.js native-client/active.json
   comparison:
     needs: suite
     if: ${{ !cancelled() }}
