@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {tmpdir} from 'node:os';
+import { publicationTestParent } from './publication-test-directory.mjs';
 import {randomUUID} from 'node:crypto';
 import {durablePublicationHost} from './generated-publication-host.mjs';
 import {parseOriginalMarkdown} from './original-markdown.mjs';
@@ -18,7 +18,8 @@ export const identityA={accountId:'reference-style-owner-a',userId:'reference-st
 export const identityB={accountId:'reference-style-owner-b',userId:'reference-style-user-b',accountUserId:null};
 export const artifactBaseURL='https://reference-style.invalid/chatgpt/';
 export async function workspaceReferenceHost(t){
- const parent=path.resolve(process.env.GENERATED_PUBLICATION_TEST_TMPDIR??tmpdir());await fs.mkdir(parent,{recursive:true});const root=await fs.mkdtemp(path.join(parent,'native-reference-links-'));
+ const parent = await publicationTestParent();
+ const root=await fs.mkdtemp(path.join(parent,'native-reference-links-'));
  let identity=identityA,nextPython,sequence=0;const metrics={read:0,write:0,list:0,remove:0,pythonRuns:0},diagnostics=[],host=await durablePublicationHost(root,{accountId:identityA.accountId}),keys=new Set();
  for(const name of ['read','write','remove']){const original=host.storage[name].bind(host.storage);host.storage[name]=async(...args)=>{metrics[name]++;const result=await original(...args);if(name==='write')keys.add(args[0]);if(name==='remove')keys.delete(args[0]);return result;};}
  host.storage.list=async prefix=>{metrics.list++;const rows=[];for(const key of keys)if(key.startsWith(prefix+'/'))rows.push({name:key.slice(prefix.length+1),size:(await host.storage.read(key)).length});return rows;};

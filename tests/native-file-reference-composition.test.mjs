@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
+import { publicationTestParent } from './support/publication-test-directory.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { durablePublicationHost } from './support/generated-publication-host.mjs';
 import { parseOriginalMarkdown } from './support/original-markdown.mjs';
@@ -18,7 +18,7 @@ import { createNativeWorkspaceReferences } from '../src/native-client/native-wor
 import { createNativeFileReferenceComposition } from '../src/native-client/native-file-reference-composition.mjs';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex'), utf8 = value => new TextEncoder().encode(value);
 async function environment(t, options = {}) {
-  const parent = path.resolve(process.env.GENERATED_PUBLICATION_TEST_TMPDIR ?? os.tmpdir()); await fs.mkdir(parent, { recursive: true });
+  const parent = await publicationTestParent();
   const root = await fs.mkdtemp(path.join(parent, 'native-composition-'));
   let identity = { accountId: 'publication-owner-fs', userId: 'composition-user', accountUserId: null }, queuedPython = [], shaCalls = 0, hashHook, readerHook;
   const host = await durablePublicationHost(root), writtenKeys = new Set(), actualWrite = host.storage.write.bind(host.storage), thread = { id: 'owned-thread', ephemeral: false, turns: [], adapterMetadata: {} }, threads = new Map([[thread.id, thread]]);
