@@ -18,12 +18,24 @@ jobs:
       - run: git config --global core.longpaths true
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.revision == 'baseline' && '71533c7dc99ccbdb01f0fe0f491e24e6b1813ccd' || '213cf53c99226783504e1f4a8da82b9a6413a792' }}
+          ref: ${{ matrix.revision == 'baseline' && '71533c7dc99ccbdb01f0fe0f491e24e6b1813ccd' || '9947e3acd5beea5cb2bf220939f2125faeb40593' }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm ci --no-audit --no-fund
+      - name: Check the real workspace-file timing test in isolation
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        env:
+          REVISION: ${{ matrix.revision }}
+        run: |
+          set +e
+          node --test --test-name-pattern='with precise seconds' --test-reporter=tap tests/native-reasoning-lifecycle.test.mjs > "$RUNNER_TEMP/isolated.tap" 2>&1
+          result=$?
+          set -e
+          grep -E '(^not ok|ENOENT|^# (tests|pass|fail) )' "$RUNNER_TEMP/isolated.tap"
+          if [ "$REVISION" = candidate ]; then test "$result" = 0; fi
       - name: Count all tests and compare failures
         shell: bash
         run: |
@@ -65,7 +77,7 @@ jobs:
         run: |
           for temp in default custom; do
             if [ "$temp" = custom ]; then export GENERATED_PUBLICATION_TEST_TMPDIR="$RUNNER_TEMP/new parent with spaces"; fi
-            node --test --test-concurrency=2 --test-reporter=tap tests/native-file-reference-composition.test.mjs tests/native-publication-provenance.test.mjs tests/native-workspace-references.test.mjs tests/native-workspace-reference-links.test.mjs tests/native-publication-host.test.mjs tests/native-python-workspace-mime.test.mjs > "$RUNNER_TEMP/focused.tap" || { tail -60 "$RUNNER_TEMP/focused.tap"; exit 1; }
+            node --test --test-concurrency=2 --test-reporter=tap tests/native-file-reference-composition.test.mjs tests/native-publication-provenance.test.mjs tests/native-workspace-references.test.mjs tests/native-workspace-reference-links.test.mjs tests/native-publication-host.test.mjs tests/native-python-workspace-mime.test.mjs tests/native-reasoning-lifecycle.test.mjs > "$RUNNER_TEMP/focused.tap" || { tail -60 "$RUNNER_TEMP/focused.tap"; exit 1; }
             echo "$temp parent"
             tail -9 "$RUNNER_TEMP/focused.tap"
           done
