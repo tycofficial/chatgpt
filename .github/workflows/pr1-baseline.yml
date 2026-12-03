@@ -1,0 +1,74 @@
+name: Compare PR 1 startup and main
+on:
+  push:
+    branches: [qa/pr1-startup-8941504]
+permissions:
+  contents: read
+jobs:
+  suite:
+    name: Suite and published build (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: main
+            revision: 3a59867ab3a8be0ef541bc5fd54161c1ca742a49
+          - label: pr
+            revision: 894150499d802029242f3ddb2ab8b4ec1e847e41
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Check committed release assets
+        run: npm run native:check
+      - name: Run repository suite
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set +e
+          node --test --test-concurrency=2 --test-reporter=tap tests/*.test.mjs > "$RUNNER_TEMP/results.tap" 2>&1
+          code=$?
+          set -e
+          awk '/^not ok / { print } /^# (tests|pass|fail|cancelled|skipped|duration_ms) / {print}' "$RUNNER_TEMP/results.tap"
+          python3 - <<'PY'
+          import os, pathlib, re
+          log = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "results.tap").read_text(errors="replace")
+          failures = sorted(re.sub(r"^not ok \d+ - ", "", line) for line in log.splitlines() if line.startswith("not ok "))
+          output = pathlib.Path(os.environ["RUNNER_TEMP"]) / "failure-names.txt"
+          output.write_text("\n".join(failures) + ("\n" if failures else ""))
+          if not re.search(r"^# tests \d+$", log, re.M):
+              raise SystemExit("No complete test count")
+          PY
+          echo "Node exit: $code"
+      - name: Preserve failure names for comparison
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: failures-${{ matrix.label }}
+          path: ${{ runner.temp }}/failure-names.txt
+          if-no-files-found: error
+          retention-days: 2
+      - name: Rebuild using the release entry and validate generated output
+        if: ${{ !cancelled() }}
+        run: |
+          npm run release:prepare
+          npm run native:check
+          git diff --exit-code -- index.html native-client-shell.html native-client-worker.js native-client/active.json
+  comparison:
+    needs: suite
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: failures-*
+          path: results
+      - name: Compare complete failure lists
+        run: diff -u results/failures-main/failure-names.txt results/failures-pr/failure-names.txt
