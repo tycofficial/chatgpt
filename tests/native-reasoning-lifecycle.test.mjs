@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { publicationTestParent } from './support/publication-test-directory.mjs';
 import crypto from 'node:crypto';
 import { parseHTML } from 'linkedom/worker';
 import * as catalog from '../model-catalog.js';
@@ -62,7 +63,8 @@ function streamFinal(emit, close, text = 'Neutral final response.', phase = 'fin
 
 test('Work HTTP commentary → real file → final retains real summaries and continuous lifecycle with precise seconds', async () => {
   const base = 1700000000123; let clock = base, work;
-  const root = await fs.mkdtemp(path.join(process.env.TEMP || 'D:/Codex-Agent-Validation/test-temp', 'reasoning-work-'));
+  const parent = await publicationTestParent();
+  const root = await fs.mkdtemp(path.join(parent, 'reasoning-work-'));
   const store = { async write(key, bytes) { clock += 2000; const file = path.join(root, key); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, bytes); }, async read(key) { return new Uint8Array(await fs.readFile(path.join(root, key))); }, async list() { return []; }, async remove(key) { await fs.unlink(path.join(root, key)); } };
   const executor = createBrowserToolExecutor({ storage: store });
   const { server, adapter } = setup({ now: () => clock, toolExecutor: executor }); const events = [];
